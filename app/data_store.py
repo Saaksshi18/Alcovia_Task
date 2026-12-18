@@ -31,9 +31,6 @@ ORIGNAL_DATA = load_all_data()
 DATA = deepcopy(ORIGNAL_DATA)
 
 def reset_data():
-
-    """Reset the original data"""
-
     global DATA
     DATA = deepcopy(ORIGNAL_DATA)
 

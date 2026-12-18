@@ -2,7 +2,7 @@
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import JSONResponse
 from app.auth import authenticate, AuthError
-from app import tools
+from app import tools, data_store
 from app.schemas import ToolRequest
 
 
@@ -193,3 +193,12 @@ def execute_tool(tool_name: str, request: ToolRequest):
                 "message": error.message
             }
         }
+    
+@app.post("/reset")
+def reset_application():
+    data_store.reset_data()
+    data_store.clear_action_log()
+    return {
+        "ok": True,
+        "message": "Application data and action log reset successfully."
+    }
