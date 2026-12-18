@@ -413,3 +413,128 @@ def tool_get_roadmap(caller, args):
         )
 
     return roadmap
+
+
+def tool_reschedule_session(caller, args):
+    """Reschedule an upcoming session after authorization and policy checks."""
+    from datetime import datetime
+    from app.utils import get_app_now, parse_datetime
+
+    validate_args(args, ["session_id", "new_datetime"])
+
+    session_id = args["session_id"]
+    new_datetime = args["new_datetime"]
+
+    if not isinstance(session_id, str) or not session_id.strip():
+        raise AuthError("invalid_request", "A valid session_id is required.")
+
+    if not isinstance(new_datetime, str):
+        raise AuthError("invalid_request", "new_datetime must be an ISO datetime.")
+
+    try:
+        new_start = parse_datetime(new_datetime)
+    except (ValueError, TypeError):
+        raise AuthError(
+            "invalid_request",
+            "new_datetime must be a valid timezone-aware ISO datetime."
+        )
+
+    now = get_app_now()
+
+    if new_start <= now:
+        raise AuthError("invalid_request", "The new session time must be in the future.")
+
+    if (new_start - now).total_seconds() < 12 * 60 * 60:
+        raise AuthError(
+            "invalid_request",
+            "Sessions must be rescheduled at least 12 hours in advance."
+        )
+
+    # Find the requested session.
+    sessions = data_store.DATA["sessions"]
+    matches = [s for s in sessions if s["session_id"] == session_id]
+
+    if not matches:
+        raise AuthError("not_found", "Session not found.")
+
+    # Reject ambiguous duplicate IDs if their records differ.
+    session = matches[0]
+    if any(item != session for item in matches[1:]):
+        raise AuthError("invalid_request", "This session has conflicting duplicate records.")
+
+    # Check whether the caller is allowed to access this student.
+    student_id = session["student_id"]
+
+    if not can_access_student(caller, student_id):
+        raise AuthError("forbidden", "You cannot reschedule this student's session.")
+
+    if session["status"] != "scheduled":
+        raise AuthError("invalid_request", "Only scheduled sessions can be rescheduled.")
+
+    old_start = parse_datetime(session["start"])
+
+    if old_start <= now:
+        raise AuthError("invalid_request", "A past session cannot be rescheduled.")
+
+    # Check the monthly rescheduling limit.
+    action_history = data_store.read_action_log()
+    current_month = now.strftime("%Y-%m")
+
+    monthly_reschedules = [
+        action for action in action_history
+        if action.get("action") == "reschedule_session"
+        and action.get("student_id") == student_id
+        and action.get("action_date", "").startswith(current_month)
+    ]
+
+    if len(monthly_reschedules) >= 3:
+        raise AuthError(
+            "invalid_request",
+            "This student has already used the monthly rescheduling limit."
+        )
+
+    # Prevent overlapping scheduled sessions for this student.
+    for other in sessions:
+        if other["session_id"] == session_id:
+            continue
+
+        if other["student_id"] != student_id or other["status"] != "scheduled":
+            continue
+
+        other_start = parse_datetime(other["start"])
+        other_end = other_start.timestamp() + other["duration_min"] * 60
+        new_end = new_start.timestamp() + session["duration_min"] * 60
+
+        if new_start.timestamp() < other_end and other_start.timestamp() < new_end:
+            raise AuthError(
+                "invalid_request",
+                "The student already has another session at that time."
+            )
+
+    # Save the action only after every validation succeeds.
+    action = {
+        "action": "reschedule_session",
+        "session_id": session_id,
+        "student_id": student_id,
+        "old_datetime": session["start"],
+        "new_datetime": new_datetime,
+        "action_date": now.isoformat()
+    }
+
+    data_store.append_action_log(action)
+
+    # Update in-memory session state so later calls see the new time.
+    session["start"] = new_datetime
+
+    return {
+        "session": {
+            "session_id": session["session_id"],
+            "student_id": session["student_id"],
+            "type": session["type"],
+            "mentor_name": session["mentor_name"],
+            "start": session["start"],
+            "duration_min": session["duration_min"],
+            "status": session["status"],
+            "summary": session.get("summary_for_family") or None
+        }
+    }

@@ -38,7 +38,8 @@ def execute_tool(tool_name: str, request: ToolRequest):
     "get_roadmap": tools.tool_get_roadmap,
     "list_sessions": tools.tool_list_sessions,
     "get_progress": tools.tool_get_progress,
-    "search_faqs": tools.tool_search_faqs
+    "search_faqs": tools.tool_search_faqs,
+    "reschedule_session": tools.tool_reschedule_session,
 }
     
     if tool_name not in available_tools:

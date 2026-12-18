@@ -41,3 +41,33 @@ def get_current_time():
     """Return the authoritative application time"""
 
     return DATA["meta"]["now"]
+
+import json
+
+ACTION_LOG_PATH = BASE_DIR / "actions_log.jsonl"
+
+
+def append_action_log(action):
+    """Append one successful action as a JSON line."""
+    with open(ACTION_LOG_PATH, "a", encoding="utf-8") as file:
+        file.write(json.dumps(action) + "\n")
+
+
+def read_action_log():
+    """Read all previously recorded actions."""
+    if not ACTION_LOG_PATH.exists():
+        return []
+
+    actions = []
+
+    with open(ACTION_LOG_PATH, "r", encoding="utf-8") as file:
+        for line in file:
+            if line.strip():
+                actions.append(json.loads(line))
+
+    return actions
+
+
+def clear_action_log():
+    """Clear the action history."""
+    ACTION_LOG_PATH.write_text("", encoding="utf-8")
