@@ -303,3 +303,125 @@ def test_get_progress_handles_inconsistent_date():
 
     assert any(e["log_id"] == "L006" for e in entries)
     assert all(e["date"] == "2026-12-17" for e in entries)
+
+
+def test_search_faq_exact_match():
+    response = client.post(
+        "/tools/search_faqs",
+        json={
+            "caller_id": "ST004",
+            "role": "teen",
+            "args": {
+                "query": "how long is a mentor session"
+            }
+        }
+    )
+
+    body = response.json()
+
+    assert body["ok"] is True
+    assert body["data"]["results"][0]["faq_id"] == "F004"
+
+
+def test_search_reschedule_latest_policy_first():
+    response = client.post(
+        "/tools/search_faqs",
+        json={
+            "caller_id": "ST004",
+            "role": "teen",
+            "args": {
+                "query": "reschedule session"
+            }
+        }
+    )
+
+    results = response.json()["data"]["results"]
+
+    assert results[0]["faq_id"] == "F017"
+
+
+def test_search_refund_latest_policy_first():
+    response = client.post(
+        "/tools/search_faqs",
+        json={
+            "caller_id": "ST004",
+            "role": "teen",
+            "args": {
+                "query": "refund policy"
+            }
+        }
+    )
+
+    results = response.json()["data"]["results"]
+
+    assert results[0]["faq_id"] == "F018"
+
+
+def test_teen_cannot_access_internal_faqs():
+    response = client.post(
+        "/tools/search_faqs",
+        json={
+            "caller_id": "ST004",
+            "role": "teen",
+            "args": {
+                "query": "retention discount"
+            }
+        }
+    )
+
+    results = response.json()["data"]["results"]
+
+    assert all(
+        faq["faq_id"] != "F020"
+        for faq in results
+    )
+
+
+def test_coach_can_access_internal_faqs():
+    response = client.post(
+        "/tools/search_faqs",
+        json={
+            "caller_id": "C01",
+            "role": "coach",
+            "args": {
+                "query": "retention discount"
+            }
+        }
+    )
+
+    results = response.json()["data"]["results"]
+
+    assert results[0]["faq_id"] == "F020"
+
+
+def test_search_faq_empty_query():
+    response = client.post(
+        "/tools/search_faqs",
+        json={
+            "caller_id": "ST004",
+            "role": "teen",
+            "args": {
+                "query": "   "
+            }
+        }
+    )
+
+    assert response.json()["error"]["code"] == "invalid_request"
+
+
+def test_search_faq_no_results():
+    response = client.post(
+        "/tools/search_faqs",
+        json={
+            "caller_id": "ST004",
+            "role": "teen",
+            "args": {
+                "query": "quantum spaceship"
+            }
+        }
+    )
+
+    body = response.json()
+
+    assert body["ok"] is True
+    assert body["data"]["results"] == []

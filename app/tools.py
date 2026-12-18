@@ -8,7 +8,108 @@ from app.auth import (
 )
 from datetime import date
 from app.utils import parse_datetime, get_app_now, parse_progress_date
+import re
 
+
+def tool_search_faqs(caller, args):
+    """Search FAQs while respecting audience restrictions."""
+
+    validate_args(
+        args,
+        required_fields=["query"]
+    )
+
+    query = args["query"]
+
+    if not isinstance(query, str) or not query.strip():
+        raise AuthError(
+            "invalid_request",
+            "A non-empty search query is required."
+        )
+
+    # Words that add little meaning to a search
+    stop_words = {
+        "a", "an", "the", "is", "are", "am",
+        "how", "what", "when", "where", "why",
+        "do", "does", "can", "i", "my", "me",
+        "to", "of", "for", "in", "on", "and",
+        "it", "be", "with"
+    }
+
+    def tokenize(text):
+        words = re.findall(r"[a-z0-9]+", text.casefold())
+        return set(words) - stop_words
+
+    query_tokens = tokenize(query)
+
+    if not query_tokens:
+        raise AuthError(
+            "invalid_request",
+            "Please provide a meaningful search query."
+        )
+
+    normalized_query = " ".join(query.casefold().split())
+
+    matches = []
+
+    for faq in data_store.DATA["faqs"]:
+
+        # Internal FAQs are available to coaches only
+        if (
+            faq["audience"] == "internal"
+            and caller["role"] != "coach"
+        ):
+            continue
+
+        question_tokens = tokenize(faq["question"])
+        answer_tokens = tokenize(faq["answer"])
+
+        # Give question matches greater importance
+        question_matches = len(query_tokens & question_tokens)
+        answer_matches = len(query_tokens & answer_tokens)
+
+        score = (question_matches * 3) + answer_matches
+
+        if score == 0:
+            continue
+
+        # Boost exact or near-exact question matches
+        normalized_question = " ".join(
+            faq["question"].casefold().split()
+        )
+
+        if normalized_query in normalized_question:
+            score += 10
+
+        matches.append({
+            "score": score,
+            "faq": faq
+        })
+
+    # Rank by relevance first, then newest FAQ first
+    matches.sort(
+    key=lambda item: (
+        item["score"],
+        item["faq"]["updated_at"],
+        item["faq"]["faq_id"]
+    ),
+    reverse=True
+)
+    results = []
+
+    for item in matches:
+        faq = item["faq"]
+
+        results.append({
+            "faq_id": faq["faq_id"],
+            "question": faq["question"],
+            "answer": faq["answer"],
+            "updated_at": faq["updated_at"]
+        })
+
+    return {
+        "results": results
+    }
 
 def tool_list_sessions(caller, args):
     """Retrieve a student's sessions."""

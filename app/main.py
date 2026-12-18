@@ -37,7 +37,8 @@ def execute_tool(tool_name: str, request: ToolRequest):
     "list_students": tools.tool_list_students,
     "get_roadmap": tools.tool_get_roadmap,
     "list_sessions": tools.tool_list_sessions,
-    "get_progress": tools.tool_get_progress
+    "get_progress": tools.tool_get_progress,
+    "search_faqs": tools.tool_search_faqs
 }
     
     if tool_name not in available_tools:
