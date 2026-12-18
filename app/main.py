@@ -40,7 +40,8 @@ def execute_tool(tool_name: str, request: ToolRequest):
     "get_progress": tools.tool_get_progress,
     "search_faqs": tools.tool_search_faqs,
     "reschedule_session": tools.tool_reschedule_session,
-    "escalate_to_coach": tools.tool_escalate_to_coach
+    "escalate_to_coach": tools.tool_escalate_to_coach,
+    "log_feedback": tools.tool_log_feedback,
 }
     
     if tool_name not in available_tools:

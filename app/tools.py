@@ -610,3 +610,65 @@ def tool_escalate_to_coach(caller, args):
 
     return {"task": task}
 
+
+def tool_log_feedback(caller, args):
+    """Record feedback submitted by an authorized user."""
+
+    validate_args(args, ["student_id", "text"])
+
+    student_id = args["student_id"]
+    feedback_text = args["text"]
+
+    # Validate feedback text.
+    if not isinstance(feedback_text, str) or not feedback_text.strip():
+        raise AuthError(
+            "invalid_request",
+            "Feedback text cannot be empty."
+        )
+
+    # Verify that the caller can access this student.
+    if not can_access_student(caller, student_id):
+        raise AuthError(
+            "forbidden",
+            "You cannot submit feedback for this student."
+        )
+
+    # Generate a unique feedback ID.
+    history = data_store.read_action_log()
+
+    existing_ids = [
+        int(action["feedback_id"].split("-")[1])
+        for action in history
+        if action.get("action") == "log_feedback"
+        and action.get("feedback_id", "").startswith("F-")
+        and action["feedback_id"].split("-")[1].isdigit()
+    ]
+
+    next_id = max(existing_ids, default=0) + 1
+    feedback_id = f"F-{next_id:04d}"
+
+    feedback = {
+        "feedback_id": feedback_id,
+        "student_id": student_id,
+        "text": feedback_text.strip()
+    }
+
+    # Store feedback in application state.
+    data_store.DATA.setdefault("feedback", []).append(feedback.copy())
+
+    # Persist the successful action.
+    data_store.append_action_log({
+        "action": "log_feedback",
+        **feedback,
+        "caller_id": caller["caller_id"],
+        "caller_role": caller["role"],
+        "action_date": data_store.get_current_time()
+    })
+
+    return {
+        "feedback": {
+            "feedback_id": feedback_id,
+            "student_id": student_id
+        }
+    }
+

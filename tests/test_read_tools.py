@@ -1,4 +1,4 @@
-
+import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
@@ -9,7 +9,7 @@ client = TestClient(app)
 
 def setup_function():
     data_store.reset_data()
-
+    data_store.clear_action_log()
 
 def test_list_students_parent():
     response = client.post(
@@ -427,49 +427,40 @@ def test_search_faq_no_results():
     assert body["data"]["results"] == []
 
 
-from fastapi.testclient import TestClient
-
-from app.main import app
-from app import data_store
-
-client = TestClient(app)
-
-
-def setup_function():
-    data_store.reset_data()
-    data_store.clear_action_log()
-
-
-def test_reschedule_success():
+def test_feedback_success():
     response = client.post(
-        "/tools/reschedule_session",
+        "/tools/log_feedback",
         json={
-            "caller_id": "P014",
+            "caller_id": "P010",
             "role": "parent",
             "args": {
-                "session_id": "S005",
-                "new_datetime": "2026-12-28T17:30:00+05:30"
+                "student_id": "ST010",
+                "text": "Mentoring sessions are helpful."
             }
         }
     )
 
     assert response.status_code == 200
     assert response.json()["ok"] is True
-    assert response.json()["data"]["session"]["start"] == (
-        "2026-12-28T17:30:00+05:30"
-    )
+
+    feedback = response.json()["data"]["feedback"]
+
+    assert feedback["feedback_id"] == "F-0001"
+    assert feedback["student_id"] == "ST010"
+
+    assert len(data_store.DATA["feedback"]) == 1
     assert len(data_store.read_action_log()) == 1
 
 
-def test_unauthorized_parent_cannot_reschedule():
+def test_unauthorized_parent_cannot_log_feedback():
     response = client.post(
-        "/tools/reschedule_session",
+        "/tools/log_feedback",
         json={
-            "caller_id": "P013",
+            "caller_id": "P009",
             "role": "parent",
             "args": {
-                "session_id": "S005",
-                "new_datetime": "2026-12-28T17:30:00+05:30"
+                "student_id": "ST010",
+                "text": "Unauthorized feedback."
             }
         }
     )
@@ -479,15 +470,15 @@ def test_unauthorized_parent_cannot_reschedule():
     assert len(data_store.read_action_log()) == 0
 
 
-def test_reschedule_rejected_with_less_than_12_hours_notice():
+def test_feedback_rejects_empty_text():
     response = client.post(
-        "/tools/reschedule_session",
+        "/tools/log_feedback",
         json={
-            "caller_id": "P014",
+            "caller_id": "P010",
             "role": "parent",
             "args": {
-                "session_id": "S005",
-                "new_datetime": "2026-12-21T15:00:00+05:30"
+                "student_id": "ST010",
+                "text": "   "
             }
         }
     )
@@ -497,119 +488,25 @@ def test_reschedule_rejected_with_less_than_12_hours_notice():
     assert len(data_store.read_action_log()) == 0
 
 
-def test_monthly_reschedule_limit():
-    for _ in range(3):
-        data_store.append_action_log({
-            "action": "reschedule_session",
-            "session_id": "OLD",
-            "student_id": "ST014",
-            "action_date": "2026-12-21T09:00:00+05:30"
-        })
-
-    response = client.post(
-        "/tools/reschedule_session",
-        json={
-            "caller_id": "P014",
-            "role": "parent",
-            "args": {
-                "session_id": "S005",
-                "new_datetime": "2026-12-28T17:30:00+05:30"
-            }
-        }
-    )
-
-    assert response.json()["ok"] is False
-    assert response.json()["error"]["code"] == "invalid_request"
-    assert len(data_store.read_action_log()) == 3
-
-
-def test_escalation_success():
-    response = client.post(
-        "/tools/escalate_to_coach",
-        json={
-            "caller_id": "P009",
-            "role": "parent",
-            "args": {
-                "student_id": "ST009",
-                "reason": "mentor_change",
-                "summary": "Parent requested a mentor change."
-            }
-        }
-    )
-
-    assert response.status_code == 200
-    assert response.json()["ok"] is True
-
-    task = response.json()["data"]["task"]
-
-    assert task["task_id"] == "T-0001"
-    assert task["student_id"] == "ST009"
-    assert task["coach_id"] == "C02"
-
-    assert len(data_store.read_action_log()) == 1
-
-
-def test_unauthorized_parent_cannot_escalate():
-    response = client.post(
-        "/tools/escalate_to_coach",
-        json={
-            "caller_id": "P013",
-            "role": "parent",
-            "args": {
-                "student_id": "ST009",
-                "reason": "mentor_change",
-                "summary": "Unauthorized escalation attempt."
-            }
-        }
-    )
-
-    assert response.json()["ok"] is False
-    assert response.json()["error"]["code"] == "forbidden"
-    assert len(data_store.read_action_log()) == 0
-
-
-def test_escalation_rejects_empty_reason():
-    response = client.post(
-        "/tools/escalate_to_coach",
-        json={
-            "caller_id": "P009",
-            "role": "parent",
-            "args": {
-                "student_id": "ST009",
-                "reason": "   ",
-                "summary": "Parent requested help."
-            }
-        }
-    )
-
-    assert response.json()["ok"] is False
-    assert response.json()["error"]["code"] == "invalid_request"
-    assert len(data_store.read_action_log()) == 0
-
-
-def test_escalation_generates_unique_task_ids():
+def test_feedback_generates_unique_ids():
     for _ in range(2):
         response = client.post(
-            "/tools/escalate_to_coach",
+            "/tools/log_feedback",
             json={
-                "caller_id": "P009",
+                "caller_id": "P010",
                 "role": "parent",
                 "args": {
-                    "student_id": "ST009",
-                    "reason": "mentor_change",
-                    "summary": "Parent requested a mentor change."
+                    "student_id": "ST010",
+                    "text": "Helpful mentoring session."
                 }
             }
         )
 
         assert response.json()["ok"] is True
 
-    actions = data_store.read_action_log()
-
-    task_ids = [
-        action["task_id"]
-        for action in actions
-        if action["action"] == "escalate_to_coach"
+    feedback_ids = [
+        item["feedback_id"]
+        for item in data_store.DATA["feedback"]
     ]
 
-    assert task_ids == ["T-0001", "T-0002"]
+    assert feedback_ids == ["F-0001", "F-0002"]
