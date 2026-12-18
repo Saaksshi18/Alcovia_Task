@@ -145,3 +145,161 @@ def test_get_roadmap_missing_argument():
     )
 
     assert response.json()["error"]["code"] == "invalid_request"
+
+
+def test_list_sessions_upcoming():
+    response = client.post(
+        "/tools/list_sessions",
+        json={
+            "caller_id": "ST001",
+            "role": "teen",
+            "args": {
+                "student_id": "ST001",
+                "status": "upcoming"
+            }
+        }
+    )
+
+    body = response.json()
+
+    assert body["ok"] is True
+
+    sessions = body["data"]["sessions"]
+
+    assert [s["session_id"] for s in sessions] == [
+        "S001", "S016"
+    ]
+
+    assert "internal_note" not in sessions[0]
+
+
+def test_list_sessions_past():
+    response = client.post(
+        "/tools/list_sessions",
+        json={
+            "caller_id": "ST001",
+            "role": "teen",
+            "args": {
+                "student_id": "ST001",
+                "status": "past"
+            }
+        }
+    )
+
+    body = response.json()
+
+    assert body["ok"] is True
+    assert len(body["data"]["sessions"]) == 3
+
+
+def test_list_sessions_invalid_status():
+    response = client.post(
+        "/tools/list_sessions",
+        json={
+            "caller_id": "ST001",
+            "role": "teen",
+            "args": {
+                "student_id": "ST001",
+                "status": "cancelled"
+            }
+        }
+    )
+
+    assert response.json()["error"]["code"] == "invalid_request"
+
+
+def test_list_sessions_forbidden():
+    response = client.post(
+        "/tools/list_sessions",
+        json={
+            "caller_id": "P001",
+            "role": "parent",
+            "args": {
+                "student_id": "ST009"
+            }
+        }
+    )
+
+    assert response.json()["error"]["code"] == "forbidden"
+
+
+def test_get_progress_sample():
+    response = client.post(
+        "/tools/get_progress",
+        json={
+            "caller_id": "P012",
+            "role": "parent",
+            "args": {
+                "student_id": "ST012",
+                "from": "2026-11-01",
+                "to": "2026-12-21"
+            }
+        }
+    )
+
+    body = response.json()
+
+    assert body["ok"] is True
+
+    entries = body["data"]["entries"]
+
+    assert len(entries) == 4
+    assert entries[0]["log_id"] == "L045"
+    assert entries[-1]["log_id"] == "L048"
+
+
+def test_get_progress_invalid_date():
+    response = client.post(
+        "/tools/get_progress",
+        json={
+            "caller_id": "P012",
+            "role": "parent",
+            "args": {
+                "student_id": "ST012",
+                "from": "invalid-date"
+            }
+        }
+    )
+
+    assert response.json()["error"]["code"] == "invalid_request"
+
+
+def test_get_progress_reversed_dates():
+    response = client.post(
+        "/tools/get_progress",
+        json={
+            "caller_id": "P012",
+            "role": "parent",
+            "args": {
+                "student_id": "ST012",
+                "from": "2026-12-21",
+                "to": "2026-11-01"
+            }
+        }
+    )
+
+    assert response.json()["error"]["code"] == "invalid_request"
+
+
+def test_get_progress_handles_inconsistent_date():
+    response = client.post(
+        "/tools/get_progress",
+        json={
+            "caller_id": "ST002",
+            "role": "teen",
+            "args": {
+                "student_id": "ST002",
+                "from": "2026-12-17",
+                "to": "2026-12-17"
+            }
+        }
+    )
+
+    body = response.json()
+
+    assert body["ok"] is True
+
+    entries = body["data"]["entries"]
+
+    assert any(e["log_id"] == "L006" for e in entries)
+    assert all(e["date"] == "2026-12-17" for e in entries)

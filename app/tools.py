@@ -6,7 +6,103 @@ from app.auth import (
     get_accessible_students,
     AuthError
 )
+from datetime import date
+from app.utils import parse_datetime, get_app_now, parse_progress_date
 
+
+def tool_list_sessions(caller, args):
+    """Retrieve a student's sessions."""
+
+    validate_args(
+        args,
+        required_fields=["student_id"],
+        optional_fields=["status"]
+    )
+
+    student_id = args["student_id"]
+
+    if not isinstance(student_id, str) or not student_id.strip():
+        raise AuthError(
+            "invalid_request",
+            "student_id must be a non-empty string."
+        )
+
+    student_id = student_id.strip()
+
+    status_filter = args.get("status")
+
+    if status_filter not in (None, "upcoming", "past"):
+        raise AuthError(
+            "invalid_request",
+            "Status must be upcoming, past, or omitted."
+        )
+
+    allowed = can_access_student(caller, student_id)
+
+    if not allowed:
+        raise AuthError(
+            "forbidden",
+            "You are not authorized to access this student."
+        )
+
+    now = get_app_now()
+
+    # Remove identical duplicate records.
+    unique_sessions = {}
+
+    for session in data_store.DATA["sessions"]:
+        sid = session["session_id"]
+
+        if sid not in unique_sessions:
+            unique_sessions[sid] = session
+        elif unique_sessions[sid] != session:
+            raise AuthError(
+                "invalid_request",
+                f"Conflicting records found for session {sid}."
+            )
+
+    sessions = [
+        session for session in unique_sessions.values()
+        if session["student_id"] == student_id
+    ]
+
+    if status_filter == "upcoming":
+        sessions = [
+            s for s in sessions
+            if (
+                parse_datetime(s["start"]) > now
+                and s["status"] == "scheduled"
+            )
+        ]
+
+    elif status_filter == "past":
+        sessions = [
+            s for s in sessions
+            if parse_datetime(s["start"]) <= now
+        ]
+
+    # Earliest session first
+    sessions.sort(
+        key=lambda s: parse_datetime(s["start"])
+    )
+
+    result = []
+
+    for session in sessions:
+        result.append({
+            "session_id": session["session_id"],
+            "student_id": session["student_id"],
+            "type": session["type"],
+            "mentor_name": session["mentor_name"],
+            "start": session["start"],
+            "duration_min": session["duration_min"],
+            "status": session["status"],
+            "summary": session["summary_for_family"] or None
+        })
+
+    return {
+        "sessions": result
+    }
 
 def validate_args(args, required_fields, optional_fields=None):
     """Validate required and unexpected tool arguments."""
@@ -85,6 +181,89 @@ def tool_list_students(caller, args):
 
     return {
         "students": result
+    }
+
+
+def tool_get_progress(caller, args):
+    """Retrieve student progress within an optional date range."""
+
+    validate_args(
+        args,
+        required_fields=["student_id"],
+        optional_fields=["from", "to"]
+    )
+
+    student_id = args["student_id"]
+
+    if not isinstance(student_id, str) or not student_id.strip():
+        raise AuthError(
+            "invalid_request",
+            "student_id must be a non-empty string."
+        )
+
+    student_id = student_id.strip()
+
+    # Validate access
+    allowed = can_access_student(caller, student_id)
+
+    if not allowed:
+        raise AuthError(
+            "forbidden",
+            "You are not authorized to access this student."
+        )
+
+    # Validate optional date filters
+    try:
+        from_date = (
+            date.fromisoformat(args["from"])
+            if args.get("from") else None
+        )
+
+        to_date = (
+            date.fromisoformat(args["to"])
+            if args.get("to") else None
+        )
+
+    except (ValueError, TypeError):
+        raise AuthError(
+            "invalid_request",
+            "Dates must use YYYY-MM-DD format."
+        )
+
+    if from_date and to_date and from_date > to_date:
+        raise AuthError(
+            "invalid_request",
+            "'from' date cannot be later than 'to' date."
+        )
+
+    entries = []
+
+    for log in data_store.DATA["progress_logs"]:
+
+        if log["student_id"].strip().upper() != student_id.upper():
+            continue
+
+        log_date = parse_progress_date(log["date"])
+
+        if from_date and log_date < from_date:
+            continue
+
+        if to_date and log_date > to_date:
+            continue
+
+        entries.append({
+            "log_id": log["log_id"],
+            "student_id": log["student_id"],
+            "date": log_date.isoformat(),
+            "text": log["text"]
+        })
+
+    entries.sort(
+        key=lambda entry: entry["date"]
+    )
+
+    return {
+        "entries": entries
     }
 
 
