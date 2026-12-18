@@ -68,3 +68,52 @@ def read_action_log():
 def clear_action_log():
     """Clear the action history."""
     ACTION_LOG_PATH.write_text("", encoding="utf-8")
+
+
+def replay_action_log():
+    """
+    Restore application state by replaying previously recorded actions.
+    """
+
+    # Always begin with the original dataset.
+    reset_data()
+
+    actions = read_action_log()
+
+    for action in actions:
+
+        action_type = action.get("action")
+
+        # Restore rescheduled session times.
+        if action_type == "reschedule_session":
+
+            for session in DATA["sessions"]:
+                if session["session_id"] == action["session_id"]:
+                    session["start"] = action["new_datetime"]
+
+        # Restore escalation tasks.
+        elif action_type == "escalate_to_coach":
+
+            task = {
+                "task_id": action["task_id"],
+                "student_id": action["student_id"],
+                "coach_id": action["coach_id"],
+                "reason": action["reason"]
+            }
+
+            DATA.setdefault("tasks", []).append(task)
+
+        # Restore submitted feedback.
+        elif action_type == "log_feedback":
+
+            feedback = {
+                "feedback_id": action["feedback_id"],
+                "student_id": action["student_id"],
+                "text": action["text"]
+            }
+
+            DATA.setdefault("feedback", []).append(feedback)
+
+
+# Restore previously saved actions when the application loads.
+replay_action_log()
