@@ -521,3 +521,95 @@ def test_monthly_reschedule_limit():
     assert response.json()["ok"] is False
     assert response.json()["error"]["code"] == "invalid_request"
     assert len(data_store.read_action_log()) == 3
+
+
+def test_escalation_success():
+    response = client.post(
+        "/tools/escalate_to_coach",
+        json={
+            "caller_id": "P009",
+            "role": "parent",
+            "args": {
+                "student_id": "ST009",
+                "reason": "mentor_change",
+                "summary": "Parent requested a mentor change."
+            }
+        }
+    )
+
+    assert response.status_code == 200
+    assert response.json()["ok"] is True
+
+    task = response.json()["data"]["task"]
+
+    assert task["task_id"] == "T-0001"
+    assert task["student_id"] == "ST009"
+    assert task["coach_id"] == "C02"
+
+    assert len(data_store.read_action_log()) == 1
+
+
+def test_unauthorized_parent_cannot_escalate():
+    response = client.post(
+        "/tools/escalate_to_coach",
+        json={
+            "caller_id": "P013",
+            "role": "parent",
+            "args": {
+                "student_id": "ST009",
+                "reason": "mentor_change",
+                "summary": "Unauthorized escalation attempt."
+            }
+        }
+    )
+
+    assert response.json()["ok"] is False
+    assert response.json()["error"]["code"] == "forbidden"
+    assert len(data_store.read_action_log()) == 0
+
+
+def test_escalation_rejects_empty_reason():
+    response = client.post(
+        "/tools/escalate_to_coach",
+        json={
+            "caller_id": "P009",
+            "role": "parent",
+            "args": {
+                "student_id": "ST009",
+                "reason": "   ",
+                "summary": "Parent requested help."
+            }
+        }
+    )
+
+    assert response.json()["ok"] is False
+    assert response.json()["error"]["code"] == "invalid_request"
+    assert len(data_store.read_action_log()) == 0
+
+
+def test_escalation_generates_unique_task_ids():
+    for _ in range(2):
+        response = client.post(
+            "/tools/escalate_to_coach",
+            json={
+                "caller_id": "P009",
+                "role": "parent",
+                "args": {
+                    "student_id": "ST009",
+                    "reason": "mentor_change",
+                    "summary": "Parent requested a mentor change."
+                }
+            }
+        )
+
+        assert response.json()["ok"] is True
+
+    actions = data_store.read_action_log()
+
+    task_ids = [
+        action["task_id"]
+        for action in actions
+        if action["action"] == "escalate_to_coach"
+    ]
+
+    assert task_ids == ["T-0001", "T-0002"]

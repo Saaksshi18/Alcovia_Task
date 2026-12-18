@@ -538,3 +538,75 @@ def tool_reschedule_session(caller, args):
             "summary": session.get("summary_for_family") or None
         }
     }
+
+
+def tool_escalate_to_coach(caller, args):
+    """Create an escalation task for the student's assigned coach."""
+
+    validate_args(
+        args,
+        ["student_id", "reason", "summary"]
+    )
+
+    student_id = args["student_id"]
+    reason = args["reason"]
+    summary = args["summary"]
+
+    # Validate input fields.
+    if not isinstance(reason, str) or not reason.strip():
+        raise AuthError("invalid_request", "A valid reason is required.")
+
+    if not isinstance(summary, str) or not summary.strip():
+        raise AuthError("invalid_request", "A valid summary is required.")
+
+    # Verify that the caller can access this student.
+    if not can_access_student(caller, student_id):
+        raise AuthError(
+            "forbidden",
+            "You cannot create an escalation for this student."
+        )
+
+    # Find the student's assigned coach.
+    student = next(
+        s for s in data_store.DATA["students"]
+        if s["student_id"] == student_id
+    )
+
+    coach_id = student["coach_id"]
+
+    # Generate a unique sequential task ID.
+    history = data_store.read_action_log()
+
+    existing_ids = [
+        int(action["task_id"].split("-")[1])
+        for action in history
+        if action.get("action") == "escalate_to_coach"
+        and action.get("task_id", "").startswith("T-")
+        and action["task_id"].split("-")[1].isdigit()
+    ]
+
+    next_id = max(existing_ids, default=0) + 1
+    task_id = f"T-{next_id:04d}"
+
+    task = {
+        "task_id": task_id,
+        "student_id": student_id,
+        "coach_id": coach_id,
+        "reason": reason.strip()
+    }
+
+    # Store the task in application state.
+    data_store.DATA.setdefault("tasks", []).append(task.copy())
+
+    # Persist the successful action.
+    data_store.append_action_log({
+        "action": "escalate_to_coach",
+        **task,
+        "summary": summary.strip(),
+        "caller_id": caller["caller_id"],
+        "caller_role": caller["role"],
+        "action_date": data_store.get_current_time()
+    })
+
+    return {"task": task}
+

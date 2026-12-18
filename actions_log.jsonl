@@ -1,3 +1,2 @@
-{"action": "reschedule_session", "session_id": "OLD", "student_id": "ST014", "action_date": "2026-12-21T09:00:00+05:30"}
-{"action": "reschedule_session", "session_id": "OLD", "student_id": "ST014", "action_date": "2026-12-21T09:00:00+05:30"}
-{"action": "reschedule_session", "session_id": "OLD", "student_id": "ST014", "action_date": "2026-12-21T09:00:00+05:30"}
+{"action": "escalate_to_coach", "task_id": "T-0001", "student_id": "ST009", "coach_id": "C02", "reason": "mentor_change", "summary": "Parent requested a mentor change.", "caller_id": "P009", "caller_role": "parent", "action_date": "2026-12-21T10:00:00+05:30"}
+{"action": "escalate_to_coach", "task_id": "T-0002", "student_id": "ST009", "coach_id": "C02", "reason": "mentor_change", "summary": "Parent requested a mentor change.", "caller_id": "P009", "caller_role": "parent", "action_date": "2026-12-21T10:00:00+05:30"}
