@@ -1,7 +1,8 @@
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import JSONResponse
-
+from app.auth import authenticate, AuthError
+from app import tools
 from app.schemas import ToolRequest
 
 app = FastAPI(
@@ -27,16 +28,50 @@ def health_check():
     }
 
 
+
 @app.post("/tools/{tool_name}")
 def execute_tool(tool_name: str, request: ToolRequest):
 
-    return JSONResponse(
-        status_code=501,
-        content={
+    
+    available_tools = {
+        "list_students": tools.tool_list_students,
+        "get_roadmap": tools.tool_get_roadmap
+    }
+
+    
+    if tool_name not in available_tools:
+        return {
             "ok": False,
             "error": {
                 "code": "invalid_request",
-                "message": f"Tool '{tool_name}' is not implemented yet."
+                "message": f"Unknown tool: {tool_name}"
             }
         }
-    )
+
+    try:
+        
+        caller = authenticate(
+            request.caller_id,
+            request.role
+        )
+
+        
+        result = available_tools[tool_name](
+            caller,
+            request.args
+        )
+
+        
+        return {
+            "ok": True,
+            "data": result
+        }
+
+    except AuthError as error:
+        return {
+            "ok": False,
+            "error": {
+                "code": error.code,
+                "message": error.message
+            }
+        }
