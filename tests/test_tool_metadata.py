@@ -37,3 +37,59 @@ def test_get_roadmap_schema():
 
     assert roadmap_schema["required"] == ["student_id"]
     assert roadmap_schema["properties"]["student_id"]["type"] == "string"
+
+
+def test_missing_caller_id_returns_standard_error():
+    response = client.post(
+        "/tools/list_students",
+        json={
+            "role": "parent",
+            "args": {}
+        }
+    )
+
+    assert response.status_code == 400
+    body = response.json()
+
+    assert body["ok"] is False
+    assert body["error"]["code"] == "invalid_request"
+
+
+def test_invalid_role_returns_standard_error():
+    response = client.post(
+        "/tools/list_students",
+        json={
+            "caller_id": "P007",
+            "role": "admin",
+            "args": {}
+        }
+    )
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "invalid_request"
+
+
+def test_extra_request_field_returns_standard_error():
+    response = client.post(
+        "/tools/list_students",
+        json={
+            "caller_id": "P007",
+            "role": "parent",
+            "args": {},
+            "unexpected": "value"
+        }
+    )
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "invalid_request"
+
+
+def test_malformed_json_returns_standard_error():
+    response = client.post(
+        "/tools/list_students",
+        content='{"caller_id": "P007",',
+        headers={"Content-Type": "application/json"}
+    )
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "invalid_request"

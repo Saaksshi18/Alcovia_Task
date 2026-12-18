@@ -1,5 +1,5 @@
-
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from app.auth import authenticate, AuthError
 from app import tools, data_store
@@ -121,6 +121,35 @@ app = FastAPI(
     description="Secure backend tools for the Alcovia AI assistant.",
     version="1.0.0"
 )
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(
+    request: Request,
+    exc: RequestValidationError
+):
+    errors = exc.errors()
+
+    message = "Invalid request."
+
+    if errors:
+        first_error = errors[0]
+        location = " -> ".join(
+            str(item) for item in first_error["loc"]
+        )
+        message = f"Invalid value at {location}."
+
+    return JSONResponse(
+        status_code=400,
+        content={
+            "ok": False,
+            "error": {
+                "code": "invalid_request",
+                "message": message
+            }
+        }
+    )
+
 
 
 @app.get("/")

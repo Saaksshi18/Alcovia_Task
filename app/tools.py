@@ -551,6 +551,14 @@ def tool_escalate_to_coach(caller, args):
     student_id = args["student_id"]
     reason = args["reason"]
     summary = args["summary"]
+    
+    if not isinstance(student_id, str) or not student_id.strip():
+        raise AuthError(
+            "invalid_request",
+            "A valid student_id is required."
+        )
+
+    student_id = student_id.strip()
 
     # Validate input fields.
     if not isinstance(reason, str) or not reason.strip():
@@ -595,10 +603,7 @@ def tool_escalate_to_coach(caller, args):
         "reason": reason.strip()
     }
 
-    # Store the task in application state.
-    data_store.DATA.setdefault("tasks", []).append(task.copy())
-
-    # Persist the successful action.
+    # Persist the successful action first.
     data_store.append_action_log({
         "action": "escalate_to_coach",
         **task,
@@ -607,6 +612,9 @@ def tool_escalate_to_coach(caller, args):
         "caller_role": caller["role"],
         "action_date": data_store.get_current_time()
     })
+
+    # Update memory only after successful persistence.
+    data_store.DATA.setdefault("tasks", []).append(task.copy())
 
     return {"task": task}
 
@@ -619,12 +627,19 @@ def tool_log_feedback(caller, args):
     student_id = args["student_id"]
     feedback_text = args["text"]
 
-    # Validate feedback text.
+    if not isinstance(student_id, str) or not student_id.strip():
+        raise AuthError(
+            "invalid_request",
+            "A valid student_id is required."
+        )
+
     if not isinstance(feedback_text, str) or not feedback_text.strip():
         raise AuthError(
             "invalid_request",
             "Feedback text cannot be empty."
         )
+
+    student_id = student_id.strip()
 
     # Verify that the caller can access this student.
     if not can_access_student(caller, student_id):
@@ -654,7 +669,7 @@ def tool_log_feedback(caller, args):
     }
 
     # Store feedback in application state.
-    data_store.DATA.setdefault("feedback", []).append(feedback.copy())
+    #data_store.DATA.setdefault("feedback", []).append(feedback.copy())
 
     # Persist the successful action.
     data_store.append_action_log({
@@ -664,6 +679,8 @@ def tool_log_feedback(caller, args):
         "caller_role": caller["role"],
         "action_date": data_store.get_current_time()
     })
+
+    data_store.DATA.setdefault("feedback", []).append(feedback.copy())
 
     return {
         "feedback": {

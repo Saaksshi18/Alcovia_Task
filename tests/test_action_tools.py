@@ -1,3 +1,4 @@
+import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
@@ -44,6 +45,11 @@ def test_unauthorized_parent_cannot_reschedule():
             }
         }
     )
+    session = next(
+    s for s in data_store.DATA["sessions"]
+    if s["session_id"] == "S005")
+
+    assert session["start"] == "2026-12-29T16:30:00+05:30"
 
     assert response.json()["ok"] is False
     assert response.json()["error"]["code"] == "forbidden"
@@ -133,7 +139,7 @@ def test_unauthorized_parent_cannot_escalate():
             }
         }
     )
-
+    assert data_store.DATA.get("tasks", []) == []
     assert response.json()["ok"] is False
     assert response.json()["error"]["code"] == "forbidden"
     assert len(data_store.read_action_log()) == 0
@@ -184,3 +190,69 @@ def test_escalation_generates_unique_task_ids():
     ]
 
     assert task_ids == ["T-0001", "T-0002"]
+
+
+def test_unauthorized_parent_cannot_log_feedback():
+    response = client.post(
+        "/tools/log_feedback",
+        json={
+            "caller_id": "P013",
+            "role": "parent",
+            "args": {
+                "student_id": "ST009",
+                "text": "Unauthorized feedback attempt."
+            }
+        }
+    )
+
+    assert response.status_code == 200
+    assert response.json()["ok"] is False
+    assert response.json()["error"]["code"] == "forbidden"
+
+    assert len(data_store.read_action_log()) == 0
+    assert data_store.DATA.get("feedback", []) == []
+
+def test_escalation_does_not_update_memory_if_log_fails(monkeypatch):
+    from app.auth import authenticate
+    from app.tools import tool_escalate_to_coach
+
+    caller = authenticate("P009", "parent")
+
+    def fail_log(action):
+        raise OSError("Simulated file write failure")
+
+    monkeypatch.setattr(data_store, "append_action_log", fail_log)
+
+    with pytest.raises(OSError):
+        tool_escalate_to_coach(
+            caller,
+            {
+                "student_id": "ST009",
+                "reason": "mentor_change",
+                "summary": "Parent requested a mentor change."
+            }
+        )
+
+    assert data_store.DATA.get("tasks", []) == []
+
+def test_feedback_does_not_update_memory_if_log_fails(monkeypatch):
+    from app.auth import authenticate
+    from app.tools import tool_log_feedback
+
+    caller = authenticate("ST010", "teen")
+
+    def fail_log(action):
+        raise OSError("Simulated file write failure")
+
+    monkeypatch.setattr(data_store, "append_action_log", fail_log)
+
+    with pytest.raises(OSError):
+        tool_log_feedback(
+            caller,
+            {
+                "student_id": "ST010",
+                "text": "The mentoring session was helpful."
+            }
+        )
+
+    assert data_store.DATA.get("feedback", []) == []
