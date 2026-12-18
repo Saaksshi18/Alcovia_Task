@@ -1,4 +1,3 @@
-
 from app import data_store
 from app.auth import (
     authenticate,
@@ -27,7 +26,7 @@ def tool_search_faqs(caller, args):
             "A non-empty search query is required."
         )
 
-    # Words that add little meaning to a search
+   
     stop_words = {
         "a", "an", "the", "is", "are", "am",
         "how", "what", "when", "where", "why",
@@ -54,7 +53,7 @@ def tool_search_faqs(caller, args):
 
     for faq in data_store.DATA["faqs"]:
 
-        # Internal FAQs are available to coaches only
+        
         if (
             faq["audience"] == "internal"
             and caller["role"] != "coach"
@@ -64,7 +63,7 @@ def tool_search_faqs(caller, args):
         question_tokens = tokenize(faq["question"])
         answer_tokens = tokenize(faq["answer"])
 
-        # Give question matches greater importance
+       
         question_matches = len(query_tokens & question_tokens)
         answer_matches = len(query_tokens & answer_tokens)
 
@@ -73,7 +72,7 @@ def tool_search_faqs(caller, args):
         if score == 0:
             continue
 
-        # Boost exact or near-exact question matches
+        
         normalized_question = " ".join(
             faq["question"].casefold().split()
         )
@@ -86,7 +85,7 @@ def tool_search_faqs(caller, args):
             "faq": faq
         })
 
-    # Rank by relevance first, then newest FAQ first
+   
     matches.sort(
     key=lambda item: (
         item["score"],
@@ -182,7 +181,7 @@ def tool_list_sessions(caller, args):
             if parse_datetime(s["start"]) <= now
         ]
 
-    # Earliest session first
+    
     sessions.sort(
         key=lambda s: parse_datetime(s["start"])
     )
@@ -388,7 +387,7 @@ def tool_get_roadmap(caller, args):
 
     student_id = student_id.strip()
 
-    # Check existence and authorization
+    
     allowed = can_access_student(caller, student_id)
 
     if not allowed:
@@ -397,7 +396,7 @@ def tool_get_roadmap(caller, args):
             "You are not authorized to access this student."
         )
 
-    # Retrieve the student's roadmap
+  
     roadmap = next(
         (
             item for item in data_store.DATA["roadmaps"]
@@ -457,12 +456,12 @@ def tool_reschedule_session(caller, args):
     if not matches:
         raise AuthError("not_found", "Session not found.")
 
-    # Reject ambiguous duplicate IDs if their records differ.
+    
     session = matches[0]
     if any(item != session for item in matches[1:]):
         raise AuthError("invalid_request", "This session has conflicting duplicate records.")
 
-    # Check whether the caller is allowed to access this student.
+    
     student_id = session["student_id"]
 
     if not can_access_student(caller, student_id):
@@ -476,7 +475,7 @@ def tool_reschedule_session(caller, args):
     if old_start <= now:
         raise AuthError("invalid_request", "A past session cannot be rescheduled.")
 
-    # Check the monthly rescheduling limit.
+    
     action_history = data_store.read_action_log()
     current_month = now.strftime("%Y-%m")
 
@@ -493,7 +492,6 @@ def tool_reschedule_session(caller, args):
             "This student has already used the monthly rescheduling limit."
         )
 
-    # Prevent overlapping scheduled sessions for this student.
     for other in sessions:
         if other["session_id"] == session_id:
             continue
@@ -511,7 +509,7 @@ def tool_reschedule_session(caller, args):
                 "The student already has another session at that time."
             )
 
-    # Save the action only after every validation succeeds.
+
     action = {
         "action": "reschedule_session",
         "session_id": session_id,
@@ -523,7 +521,6 @@ def tool_reschedule_session(caller, args):
 
     data_store.append_action_log(action)
 
-    # Update in-memory session state so later calls see the new time.
     session["start"] = new_datetime
 
     return {
@@ -560,21 +557,21 @@ def tool_escalate_to_coach(caller, args):
 
     student_id = student_id.strip()
 
-    # Validate input fields.
+    
     if not isinstance(reason, str) or not reason.strip():
         raise AuthError("invalid_request", "A valid reason is required.")
 
     if not isinstance(summary, str) or not summary.strip():
         raise AuthError("invalid_request", "A valid summary is required.")
 
-    # Verify that the caller can access this student.
+    
     if not can_access_student(caller, student_id):
         raise AuthError(
             "forbidden",
             "You cannot create an escalation for this student."
         )
 
-    # Find the student's assigned coach.
+    
     student = next(
         s for s in data_store.DATA["students"]
         if s["student_id"] == student_id
@@ -582,7 +579,6 @@ def tool_escalate_to_coach(caller, args):
 
     coach_id = student["coach_id"]
 
-    # Generate a unique sequential task ID.
     history = data_store.read_action_log()
 
     existing_ids = [
@@ -603,7 +599,6 @@ def tool_escalate_to_coach(caller, args):
         "reason": reason.strip()
     }
 
-    # Persist the successful action first.
     data_store.append_action_log({
         "action": "escalate_to_coach",
         **task,
@@ -613,7 +608,6 @@ def tool_escalate_to_coach(caller, args):
         "action_date": data_store.get_current_time()
     })
 
-    # Update memory only after successful persistence.
     data_store.DATA.setdefault("tasks", []).append(task.copy())
 
     return {"task": task}
@@ -641,14 +635,14 @@ def tool_log_feedback(caller, args):
 
     student_id = student_id.strip()
 
-    # Verify that the caller can access this student.
+    
     if not can_access_student(caller, student_id):
         raise AuthError(
             "forbidden",
             "You cannot submit feedback for this student."
         )
 
-    # Generate a unique feedback ID.
+    
     history = data_store.read_action_log()
 
     existing_ids = [
@@ -668,10 +662,7 @@ def tool_log_feedback(caller, args):
         "text": feedback_text.strip()
     }
 
-    # Store feedback in application state.
-    #data_store.DATA.setdefault("feedback", []).append(feedback.copy())
-
-    # Persist the successful action.
+   
     data_store.append_action_log({
         "action": "log_feedback",
         **feedback,

@@ -75,7 +75,7 @@ def replay_action_log():
     Restore application state by replaying previously recorded actions.
     """
 
-    # Always begin with the original dataset.
+    
     reset_data()
 
     actions = read_action_log()
@@ -84,14 +84,13 @@ def replay_action_log():
 
         action_type = action.get("action")
 
-        # Restore rescheduled session times.
         if action_type == "reschedule_session":
 
             for session in DATA["sessions"]:
                 if session["session_id"] == action["session_id"]:
                     session["start"] = action["new_datetime"]
 
-        # Restore escalation tasks.
+      
         elif action_type == "escalate_to_coach":
 
             task = {
@@ -103,7 +102,7 @@ def replay_action_log():
 
             DATA.setdefault("tasks", []).append(task)
 
-        # Restore submitted feedback.
+       
         elif action_type == "log_feedback":
 
             feedback = {
@@ -115,5 +114,4 @@ def replay_action_log():
             DATA.setdefault("feedback", []).append(feedback)
 
 
-# Restore previously saved actions when the application loads.
 replay_action_log()

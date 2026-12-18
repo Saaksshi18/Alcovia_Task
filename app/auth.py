@@ -69,7 +69,6 @@ def can_access_student(caller, student_id):
 
     data = data_store.DATA
 
-    # Verify student exists
     student = next(
         (
             s for s in data["students"]
@@ -87,15 +86,15 @@ def can_access_student(caller, student_id):
     role = caller["role"]
     caller_id = caller["caller_id"]
 
-    # Teen: only their own records
+   
     if role == "teen":
         return caller_id == student_id
 
-    # Parent: only linked children
+  
     if role == "parent":
         return caller_id in student["parent_ids"]
 
-    # Coach: only assigned students
+    
     if role == "coach":
         return (
             caller_id == student["coach_id"]
