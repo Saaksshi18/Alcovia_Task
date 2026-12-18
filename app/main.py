@@ -5,6 +5,117 @@ from app.auth import authenticate, AuthError
 from app import tools
 from app.schemas import ToolRequest
 
+
+TOOL_METADATA = [
+    {
+        "name": "list_students",
+        "description": "List students accessible to the caller, optionally filtered by name.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "name": {"type": "string"}
+            },
+            "required": [],
+            "additionalProperties": False
+        }
+    },
+    {
+        "name": "get_roadmap",
+        "description": "Get the learning roadmap for a student.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "student_id": {"type": "string"}
+            },
+            "required": ["student_id"],
+            "additionalProperties": False
+        }
+    },
+    {
+        "name": "list_sessions",
+        "description": "List a student's upcoming or past sessions.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "student_id": {"type": "string"},
+                "status": {
+                    "type": "string",
+                    "enum": ["upcoming", "past"]
+                }
+            },
+            "required": ["student_id"],
+            "additionalProperties": False
+        }
+    },
+    {
+        "name": "get_progress",
+        "description": "Retrieve a student's progress logs, optionally filtered by date range.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "student_id": {"type": "string"},
+                "from": {"type": "string", "format": "date"},
+                "to": {"type": "string", "format": "date"}
+            },
+            "required": ["student_id"],
+            "additionalProperties": False
+        }
+    },
+    {
+        "name": "search_faqs",
+        "description": "Search frequently asked questions relevant to the caller's role.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string"}
+            },
+            "required": ["query"],
+            "additionalProperties": False
+        }
+    },
+    {
+        "name": "reschedule_session",
+        "description": "Reschedule an eligible session, subject to scheduling policies.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "session_id": {"type": "string"},
+                "new_datetime": {"type": "string", "format": "date-time"}
+            },
+            "required": ["session_id", "new_datetime"],
+            "additionalProperties": False
+        }
+    },
+    {
+        "name": "escalate_to_coach",
+        "description": "Create an escalation task for the student's assigned coach.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "student_id": {"type": "string"},
+                "reason": {"type": "string"},
+                "summary": {"type": "string"}
+            },
+            "required": ["student_id", "reason", "summary"],
+            "additionalProperties": False
+        }
+    },
+    {
+        "name": "log_feedback",
+        "description": "Record feedback submitted by an authorized caller.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "student_id": {"type": "string"},
+                "text": {"type": "string"}
+            },
+            "required": ["student_id", "text"],
+            "additionalProperties": False
+        }
+    }
+]
+
+
 app = FastAPI(
     title="Alcovia AI Agent Tool Layer",
     description="Secure backend tools for the Alcovia AI assistant.",
@@ -27,7 +138,9 @@ def health_check():
         "status": "healthy"
     }
 
-
+@app.get("/tools")
+def get_tools():
+    return {"tools": TOOL_METADATA}
 
 @app.post("/tools/{tool_name}")
 def execute_tool(tool_name: str, request: ToolRequest):
